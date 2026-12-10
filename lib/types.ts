@@ -39,17 +39,26 @@ export type GatewayMetadata = {
   generationId?: string;
 };
 
+export type RequestSummary = {
+  model: string;
+  reasoning?: string;
+  maxOutputTokens?: number;
+  providerOptions: Record<string, unknown>;
+};
+
 export type GenerateResponse =
   | {
       ok: true;
       text: string;
-      requested: { model: string; providerOptions: Record<string, unknown> };
+      requested: RequestSummary;
       servedModel: string | null;
       servedProvider: string | null;
       latencyMs: number;
+      finishReason?: string;
       usage: {
         inputTokens?: number;
         outputTokens?: number;
+        reasoningTokens?: number;
         totalTokens?: number;
       };
       gateway: GatewayMetadata | null;
@@ -58,5 +67,5 @@ export type GenerateResponse =
       ok: false;
       error: string;
       latencyMs?: number;
-      requested?: { model: string; providerOptions: Record<string, unknown> };
+      requested?: RequestSummary;
     };

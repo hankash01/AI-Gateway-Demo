@@ -44,6 +44,7 @@ The API route rejects any other model ID, so a public deployment can't be used t
 
 Notes:
 - **Free endpoints may log prompts** to improve the provider's models, so don't send anything sensitive.
+- **These are reasoning models.** Their hidden "thinking" tokens count against the output limit, so the route sets `reasoning: 'low'` and `maxOutputTokens: 4096`. If a reply is still empty, the page shows the finish reason and how many tokens went to reasoning.
 - **Free-tier requests are rate limited.** A `429` is a good chance to show the fallback working.
 - **Each of these models is served by one provider**, so `sort` has nothing to reorder. The app still shows the `routing.sort` metadata, and says when there's only one provider. To see sorting change the provider, add a model served by several providers to `lib/models.ts`. Those models aren't free, so they use credits.
 - Free model availability changes. Check the [model list](https://vercel.com/ai-gateway/models) and edit `lib/models.ts` if a model is retired.

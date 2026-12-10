@@ -119,7 +119,18 @@ function Result({ r }: { r: Extract<GenerateResponse, { ok: true }> }) {
     <>
       <div className="card">
         <h2>Answer</h2>
-        <div className="answer">{r.text || <span className="muted">(empty response)</span>}</div>
+        {r.text ? (
+          <div className="answer">{r.text}</div>
+        ) : (
+          <div className="muted">
+            {r.finishReason === 'length'
+              ? `No answer: the model used its whole ${fmtNum(r.requested.maxOutputTokens)}-token output budget${r.usage.reasoningTokens ? ` (${fmtNum(r.usage.reasoningTokens)} on reasoning)` : ''} before it started answering. Try a simpler prompt or send it again.`
+              : `Empty response (finish reason: ${r.finishReason ?? 'unknown'}).`}
+          </div>
+        )}
+        {r.text && r.finishReason === 'length' && (
+          <div className="hint">Cut off: the answer hit the output token limit.</div>
+        )}
       </div>
 
       <div className="card">
@@ -131,7 +142,8 @@ function Result({ r }: { r: Extract<GenerateResponse, { ok: true }> }) {
           <Stat
             k="Tokens"
             v={fmtNum(r.usage.totalTokens)}
-            s={`${fmtNum(r.usage.inputTokens)} in / ${fmtNum(r.usage.outputTokens)} out`}
+            s={`${fmtNum(r.usage.inputTokens)} in / ${fmtNum(r.usage.outputTokens)} out` +
+              (r.usage.reasoningTokens ? ` (${fmtNum(r.usage.reasoningTokens)} reasoning)` : '')}
           />
           <Stat k="Cost" v={fmtCost(r.gateway?.cost)} s={'Market: ' + fmtCost(r.gateway?.marketCost)} />
           <Stat

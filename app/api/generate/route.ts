@@ -30,7 +30,11 @@ export async function POST(req: Request) {
     gatewayOptions.models = [body.fallback];
   }
   const providerOptions = { gateway: gatewayOptions };
-  const requested = { model, providerOptions };
+  // These free models are reasoning models: they "think" before answering, and
+  // those hidden tokens count against maxOutputTokens. Low effort keeps answers
+  // fast, and the higher cap leaves room for the visible answer.
+  const settings = { reasoning: 'low' as const, maxOutputTokens: 4096 };
+  const requested = { model, ...settings, providerOptions };
 
   const started = Date.now();
   try {
@@ -39,7 +43,7 @@ export async function POST(req: Request) {
     const result = await generateText({
       model,
       prompt,
-      maxOutputTokens: 1024,
+      ...settings,
       maxRetries: 0, // let the gateway's own routing/fallback do the retrying
       providerOptions: providerOptions as never,
     });
@@ -56,9 +60,11 @@ export async function POST(req: Request) {
       servedModel: winner?.canonicalSlug ?? gateway?.routing?.canonicalSlug ?? result.response?.modelId ?? null,
       servedProvider: gateway?.routing?.finalProvider ?? null,
       latencyMs,
+      finishReason: result.finishReason,
       usage: {
         inputTokens: result.usage?.inputTokens,
         outputTokens: result.usage?.outputTokens,
+        reasoningTokens: result.usage?.outputTokenDetails?.reasoningTokens,
         totalTokens: result.usage?.totalTokens,
       },
       gateway,

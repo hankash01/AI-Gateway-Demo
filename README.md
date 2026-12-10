@@ -1,62 +1,67 @@
 # AI Gateway Routing Demo
 
-A one-page Next.js app that shows what [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) does with a request: which model and provider actually served it, every routing attempt (including failures), latency, tokens and cost.
+A Next.js app that makes [Vercel AI Gateway](https://vercel.com/docs/ai-gateway)'s routing visible. Every answer streams live and comes with what the gateway actually did: the model and provider that served it, every routing attempt including failures, time to first token, tokens and cost.
 
-## What it demonstrates
+## Three modes
 
-| Feature | How it shows up |
+| Mode | What it shows |
 | --- | --- |
-| **One model string, many providers** | The AI SDK is called with plain `creator/model` strings such as `nvidia/nemotron-3.5-lightning-free`. No provider SDKs and no provider keys. |
-| **Keyless auth (OIDC)** | There is no API key anywhere. On Vercel, the AI SDK sends the project's OIDC token to the gateway automatically. |
-| **Provider sort** | A toggle sets `providerOptions.gateway.sort` to `cost` or `ttft` (fastest first response), or leaves it unset for the gateway's default uptime/latency routing. |
-| **Model fallback** | The "Backup model" dropdown sets `providerOptions.gateway.models: [backup]`. If the primary model fails (for example a free-tier 429), the gateway retries on the backup. |
-| **Observability** | After each answer, the app reads `providerMetadata.gateway` and shows `routing.finalProvider`, `routing.modelAttempts[].providerAttempts[]` (success, error, status, timing), `routing.sort`, `cost`, `marketCost` and `generationId`. |
+| **Playground** | One request, with a backup model (`models` fallback), a provider sort toggle, and a **chaos mode** switch that makes the primary model fail on purpose so you can watch the fallback take over. |
+| **Model race** | The same prompt sent to up to 4 models at once, streamed side by side with live timers. Badges mark the first to answer, the first to finish, and the cheapest. |
+| **Sort showdown** | One model served by 7 providers (Amazon Ergo 1.0), requested three ways at once: no sort, `sort: 'cost'` and `sort: 'ttft'`. Each card shows which provider won, and the ranking the gateway used to pick it. |
 
-The interesting code is in [`app/api/generate/route.ts`](app/api/generate/route.ts):
+A **spend meter** in the header adds up `providerMetadata.gateway.cost` from every response, which shows the gateway's per-request cost reporting. It's stored in your browser only.
+
+## How it works
+
+Everything runs through one route, [`app/api/generate/route.ts`](app/api/generate/route.ts), which calls `streamText` with a plain model string and streams events back as newline-delimited JSON:
 
 ```ts
-const result = await generateText({
-  model,                                   // e.g. 'recursive/flint-v1.1'
+const result = streamText({
+  model: 'amazon/ergo-1.0',
   prompt,
+  reasoning: 'low',
   providerOptions: {
     gateway: {
-      sort: 'ttft',                        // or 'cost'; omitted for default
-      models: ['nvidia/nemotron-3.5-lightning-free'], // fallback chain
+      sort: 'ttft',                       // or 'cost'; left out for default routing
+      models: ['recursive/flint-v1.1'],   // fallback chain
+      only: ['recursive'],                // chaos mode only (see below)
     },
   },
 });
 
-const gateway = result.providerMetadata?.gateway;
+// After the stream ends:
+const gateway = (await result.providerMetadata)?.gateway;
 gateway.routing.finalProvider;   // provider that served it
-gateway.routing.modelAttempts;   // every model and provider tried
+gateway.routing.modelAttempts;   // every model and provider tried, with errors
+gateway.routing.sort;            // ranking used when sort is set
 gateway.cost;                    // what this request cost
 ```
 
+**No API key.** On Vercel, the AI SDK sends the project's OIDC token to the gateway automatically.
+
+**Chaos mode.** The gateway's per-provider timeouts only apply to your own provider keys (BYOK), so they can't force a failure here. Instead, chaos mode sets `only` to the backup model's providers. None of them serve the primary model, so the primary has nowhere to run and the gateway moves on to the backup. **Try it once before you demo it:** if the gateway rejects the whole request instead of falling back, the page shows its error.
+
 ## Models
 
-Only zero-cost models are offered, one each from three companies. Their AI Gateway pages list them as free for both input and output, so they don't use up credits:
+| Group | Models | Cost |
+| --- | --- | --- |
+| **Free** | NVIDIA Nemotron 3.5 Lightning, Recursive Flint v1.1, Reflection Beam Contributor | Listed as free for input and output. They never use credits. |
+| **Pro** | Amazon Ergo 1.0 (7 providers), Alibaba Qwen4 35B, Meituan LongCat 2.5 | Paid, but covered by your team's monthly free AI Gateway credits. |
 
-- `nvidia/nemotron-3.5-lightning-free` (NVIDIA)
-- `recursive/flint-v1.1` (Recursive)
-- `reflection/beam-contributor` (Reflection)
-
-The API route rejects any other model ID, so a public deployment can't be used to call paid models.
-
-Notes:
-- **Free endpoints may log prompts** to improve the provider's models, so don't send anything sensitive.
-- **These are reasoning models.** Their hidden "thinking" tokens count against the output limit, so the route sets `reasoning: 'low'` and `maxOutputTokens: 4096`. If a reply is still empty, the page shows the finish reason and how many tokens went to reasoning.
-- **Free-tier requests are rate limited.** A `429` is a good chance to show the fallback working.
-- **Each of these models is served by one provider**, so `sort` has nothing to reorder. The app still shows the `routing.sort` metadata, and says when there's only one provider. To see sorting change the provider, add a model served by several providers to `lib/models.ts`. Those models aren't free, so they use credits.
-- Free model availability changes. Check the [model list](https://vercel.com/ai-gateway/models) and edit `lib/models.ts` if a model is retired.
+- The API route only accepts these model IDs, so a public deployment can't be used to call expensive models.
+- On a Hobby team with no purchased credits, there's no card on file for the gateway to charge. When the free credits run out, Pro requests fail and Free models keep working.
+- Pro models are capped at 2,048 output tokens and Free models at 4,096, to stretch credits.
+- **These are reasoning models.** Hidden "thinking" tokens count against the output cap, so every request sets `reasoning: 'low'`. If an answer is still empty, the page says why.
+- **Free models may log prompts** to improve the provider's models, so don't send anything sensitive.
+- **Free models are rate limited.** A `429` in the race or playground is a natural chance to show a fallback.
+- The model list lives in [`lib/models.ts`](lib/models.ts). Catalogs change, so check the [model list](https://vercel.com/ai-gateway/models) (filter by **Free Credit**) if a model is retired.
 
 ## Deploy (no terminal needed)
 
-1. In the Vercel dashboard, choose **Add New… → Project**.
-2. Import the `ai-gateway-demo` GitHub repository. Vercel detects Next.js, so keep the default settings.
-3. **Don't add any environment variables.** In particular, don't set `AI_GATEWAY_API_KEY`: when it's set, the SDK uses it instead of OIDC.
-4. Click **Deploy** and open the URL.
-
-The first request starts your team's free AI Gateway credits if they haven't started already. On a Hobby account with no purchased credits, there's no payment method for the gateway to charge.
+1. In the Vercel dashboard, choose **Add New… → Project** and import this repository. Keep the default Next.js settings.
+2. **Don't add any environment variables.** In particular, don't set `AI_GATEWAY_API_KEY`: when it's set, the SDK uses it instead of OIDC.
+3. Click **Deploy**. After that, every push to `main` redeploys automatically.
 
 ## Run locally (optional)
 
@@ -71,4 +76,4 @@ npm run dev
 
 ## Stack
 
-Next.js 16 (App Router) · AI SDK 7 · Vercel AI Gateway
+Next.js 16 (App Router) · AI SDK 7 (`streamText`) · Vercel AI Gateway

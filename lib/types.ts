@@ -39,33 +39,43 @@ export type GatewayMetadata = {
   generationId?: string;
 };
 
-export type RequestSummary = {
+export type RunRequest = {
+  prompt: string;
   model: string;
-  reasoning?: string;
-  maxOutputTokens?: number;
-  providerOptions: Record<string, unknown>;
+  sort?: 'default' | 'cost' | 'ttft';
+  fallback?: string;
+  chaos?: boolean;
 };
 
-export type GenerateResponse =
-  | {
-      ok: true;
-      text: string;
-      requested: RequestSummary;
-      servedModel: string | null;
-      servedProvider: string | null;
-      latencyMs: number;
-      finishReason?: string;
-      usage: {
-        inputTokens?: number;
-        outputTokens?: number;
-        reasoningTokens?: number;
-        totalTokens?: number;
-      };
-      gateway: GatewayMetadata | null;
-    }
-  | {
-      ok: false;
-      error: string;
-      latencyMs?: number;
-      requested?: RequestSummary;
-    };
+export type RequestSummary = {
+  model: string;
+  reasoning: string;
+  maxOutputTokens: number;
+  providerOptions: { gateway: Record<string, unknown> };
+};
+
+export type RunResult = {
+  text: string;
+  requested: RequestSummary;
+  servedModel: string | null;
+  servedProvider: string | null;
+  latencyMs: number;
+  firstTokenMs: number | null;
+  finishReason?: string;
+  usage: {
+    inputTokens?: number;
+    outputTokens?: number;
+    reasoningTokens?: number;
+    totalTokens?: number;
+  };
+  gateway: GatewayMetadata | null;
+};
+
+// Events streamed from /api/generate as newline-delimited JSON.
+export type StreamEvent =
+  | { type: 'start'; requested: RequestSummary }
+  | { type: 'thinking'; ms: number }
+  | { type: 'first-token'; ms: number }
+  | { type: 'text'; delta: string }
+  | { type: 'done'; result: RunResult }
+  | { type: 'error'; error: string; latencyMs?: number; requested?: RequestSummary };

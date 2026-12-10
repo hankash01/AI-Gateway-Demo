@@ -1,0 +1,62 @@
+// Shape of providerMetadata.gateway, per the AI Gateway docs:
+// https://vercel.com/docs/ai-gateway/models-and-providers/provider-filtering-and-ordering#provider-metadata-output
+export type ProviderAttempt = {
+  provider: string;
+  credentialType?: string;
+  success: boolean;
+  error?: string;
+  statusCode?: number;
+  startTime?: number;
+  endTime?: number;
+};
+
+export type ModelAttempt = {
+  canonicalSlug: string;
+  success: boolean;
+  providerAttemptCount?: number;
+  providerAttempts?: ProviderAttempt[];
+};
+
+export type GatewayMetadata = {
+  routing?: {
+    originalModelId?: string;
+    resolvedProvider?: string;
+    finalProvider?: string;
+    fallbacksAvailable?: string[];
+    canonicalSlug?: string;
+    modelAttemptCount?: number;
+    modelAttempts?: ModelAttempt[];
+    totalProviderAttemptCount?: number;
+    sort?: {
+      option: string;
+      executionOrder?: string[];
+      metrics?: Record<string, number | null>;
+      deprioritizedProviders?: string[];
+    };
+  };
+  cost?: string;
+  marketCost?: string;
+  generationId?: string;
+};
+
+export type GenerateResponse =
+  | {
+      ok: true;
+      text: string;
+      requested: { model: string; providerOptions: Record<string, unknown> };
+      servedModel: string | null;
+      servedProvider: string | null;
+      latencyMs: number;
+      usage: {
+        inputTokens?: number;
+        outputTokens?: number;
+        totalTokens?: number;
+      };
+      gateway: GatewayMetadata | null;
+    }
+  | {
+      ok: false;
+      error: string;
+      latencyMs?: number;
+      requested?: { model: string; providerOptions: Record<string, unknown> };
+    };
